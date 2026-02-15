@@ -1,0 +1,6 @@
+# List of documents to ingest into the vector store
+# One filename per line
+akka-overview.md
+microservices-patterns.md
+event-sourcing.md
+cloud-deployment.md

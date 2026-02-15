@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Override Akka runtime dev-mode logback config to fix converter compatibility -->
+<configuration>
+
+    <appender name="STDOUT" class="ch.qos.logback.core.ConsoleAppender">
+        <encoder>
+            <pattern>%d{HH:mm:ss.SSS} %-5level %logger{36} - %msg%n</pattern>
+        </encoder>
+    </appender>
+
+    <!-- Silence noisy Akka/Kalix runtime logs -->
+    <logger name="akka" level="WARN"/>
+    <logger name="kalix" level="WARN"/>
+
+    <!-- Akka runtime logs visible to users -->
+    <logger name="akka.runtime.AkkaRuntimeMain" level="INFO"/>
+    <logger name="kalix.runtime.DiscoveryManager" level="INFO"/>
+    <logger name="kalix.runtime.http.HttpEndpointMethodDefinition" level="INFO"/>
+    <logger name="kalix.runtime.VersionCheck" level="INFO"/>
+    <logger name="kalix.runtime.AkkaRuntimeConfigLoader" level="INFO"/>
+
+    <!-- Akka SDK logs -->
+    <logger name="akka.javasdk" level="INFO"/>
+
+    <!-- Application logs -->
+    <logger name="com.example" level="DEBUG"/>
+
+    <root level="INFO">
+        <appender-ref ref="STDOUT"/>
+    </root>
+
+</configuration>

@@ -1,0 +1,1390 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Akka RAG POC - Architecture & Flow Documentation</title>
+    <style>
+        :root {
+            --primary: #1a73e8;
+            --primary-dark: #0d47a1;
+            --secondary: #34a853;
+            --accent: #ea4335;
+            --warning: #fbbc04;
+            --bg: #f8f9fa;
+            --card-bg: #ffffff;
+            --text: #202124;
+            --text-secondary: #5f6368;
+            --border: #dadce0;
+            --code-bg: #f1f3f4;
+        }
+
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+
+        body {
+            font-family: 'Segoe UI', -apple-system, BlinkMacSystemFont, Roboto, 'Helvetica Neue', Arial, sans-serif;
+            background: var(--bg);
+            color: var(--text);
+            line-height: 1.6;
+        }
+
+        /* Header */
+        .header {
+            background: linear-gradient(135deg, var(--primary-dark), var(--primary));
+            color: white;
+            padding: 3rem 2rem;
+            text-align: center;
+        }
+        .header h1 { font-size: 2.5rem; font-weight: 300; margin-bottom: 0.5rem; }
+        .header .subtitle { font-size: 1.1rem; opacity: 0.9; }
+        .header .tech-badges { margin-top: 1.5rem; display: flex; justify-content: center; gap: 0.75rem; flex-wrap: wrap; }
+        .header .badge {
+            background: rgba(255,255,255,0.2);
+            padding: 0.35rem 1rem;
+            border-radius: 20px;
+            font-size: 0.85rem;
+            backdrop-filter: blur(4px);
+        }
+
+        /* Navigation */
+        .nav {
+            background: var(--card-bg);
+            border-bottom: 1px solid var(--border);
+            padding: 0 2rem;
+            position: sticky;
+            top: 0;
+            z-index: 100;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.05);
+        }
+        .nav ul { display: flex; list-style: none; max-width: 1200px; margin: 0 auto; overflow-x: auto; }
+        .nav li a {
+            display: block;
+            padding: 1rem 1.25rem;
+            color: var(--text-secondary);
+            text-decoration: none;
+            font-size: 0.9rem;
+            font-weight: 500;
+            border-bottom: 3px solid transparent;
+            white-space: nowrap;
+            transition: all 0.2s;
+        }
+        .nav li a:hover, .nav li a.active {
+            color: var(--primary);
+            border-bottom-color: var(--primary);
+        }
+
+        /* Main content */
+        .container { max-width: 1200px; margin: 0 auto; padding: 2rem; }
+
+        /* Section */
+        .section { margin-bottom: 3rem; }
+        .section-title {
+            font-size: 1.75rem;
+            font-weight: 600;
+            color: var(--primary-dark);
+            margin-bottom: 1.5rem;
+            padding-bottom: 0.5rem;
+            border-bottom: 2px solid var(--primary);
+            display: inline-block;
+        }
+
+        /* Cards */
+        .card {
+            background: var(--card-bg);
+            border-radius: 12px;
+            padding: 1.75rem;
+            margin-bottom: 1.5rem;
+            box-shadow: 0 1px 3px rgba(0,0,0,0.08), 0 1px 2px rgba(0,0,0,0.06);
+            border: 1px solid var(--border);
+        }
+        .card h3 {
+            font-size: 1.2rem;
+            margin-bottom: 1rem;
+            color: var(--text);
+        }
+
+        /* Flow Diagrams */
+        .flow-diagram {
+            background: var(--card-bg);
+            border-radius: 12px;
+            padding: 2rem;
+            margin: 1.5rem 0;
+            box-shadow: 0 1px 3px rgba(0,0,0,0.08);
+            border: 1px solid var(--border);
+            overflow-x: auto;
+        }
+
+        .flow-container {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 0;
+            flex-wrap: nowrap;
+            min-width: fit-content;
+            padding: 1rem 0;
+        }
+
+        .flow-step {
+            text-align: center;
+            min-width: 140px;
+            max-width: 180px;
+        }
+
+        .flow-box {
+            border-radius: 10px;
+            padding: 1rem;
+            font-size: 0.85rem;
+            font-weight: 600;
+            min-height: 70px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            position: relative;
+        }
+
+        .flow-box .icon { font-size: 1.5rem; margin-bottom: 0.35rem; }
+        .flow-box .label { font-size: 0.8rem; font-weight: 400; color: rgba(0,0,0,0.6); margin-top: 0.25rem; }
+
+        .flow-box.user { background: #e8f0fe; border: 2px solid var(--primary); color: var(--primary-dark); }
+        .flow-box.api { background: #e6f4ea; border: 2px solid var(--secondary); color: #1e7e34; }
+        .flow-box.service { background: #fef7e0; border: 2px solid var(--warning); color: #9a6700; }
+        .flow-box.model { background: #fce8e6; border: 2px solid var(--accent); color: #c62828; }
+        .flow-box.db { background: #f3e8fd; border: 2px solid #7c3aed; color: #5b21b6; }
+        .flow-box.result { background: #e0f2f1; border: 2px solid #00897b; color: #00695c; }
+
+        .flow-arrow {
+            font-size: 1.5rem;
+            color: var(--text-secondary);
+            padding: 0 0.5rem;
+            flex-shrink: 0;
+        }
+        .flow-arrow-down {
+            font-size: 1.5rem;
+            color: var(--text-secondary);
+            text-align: center;
+            padding: 0.5rem 0;
+        }
+
+        /* Vertical flow */
+        .flow-vertical {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 0;
+            padding: 1rem 0;
+        }
+
+        .flow-vertical .flow-step {
+            min-width: 300px;
+            max-width: 500px;
+            width: 100%;
+        }
+
+        .flow-vertical .flow-box {
+            width: 100%;
+            flex-direction: row;
+            gap: 1rem;
+            min-height: 60px;
+            padding: 1rem 1.5rem;
+            text-align: left;
+        }
+
+        .flow-vertical .flow-box .icon { margin-bottom: 0; font-size: 1.5rem; }
+        .flow-vertical .flow-box .text-content { text-align: left; }
+        .flow-vertical .flow-box .label { margin-top: 0.15rem; }
+
+        .step-number {
+            width: 28px;
+            height: 28px;
+            border-radius: 50%;
+            background: rgba(0,0,0,0.15);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 0.8rem;
+            font-weight: 700;
+            flex-shrink: 0;
+        }
+
+        /* Model cards */
+        .model-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 1.5rem; }
+
+        .model-card {
+            background: var(--card-bg);
+            border-radius: 12px;
+            overflow: hidden;
+            box-shadow: 0 1px 3px rgba(0,0,0,0.08);
+            border: 1px solid var(--border);
+        }
+        .model-card-header {
+            padding: 1.25rem 1.5rem;
+            font-weight: 600;
+            font-size: 1.1rem;
+            color: white;
+        }
+        .model-card-header.embedding { background: linear-gradient(135deg, #7c3aed, #a855f7); }
+        .model-card-header.chat { background: linear-gradient(135deg, #ea4335, #fb8c00); }
+        .model-card-body { padding: 1.5rem; }
+        .model-card-body table { width: 100%; border-collapse: collapse; }
+        .model-card-body td { padding: 0.5rem 0; font-size: 0.9rem; }
+        .model-card-body td:first-child { font-weight: 600; color: var(--text-secondary); width: 40%; }
+
+        /* Endpoint table */
+        .endpoint-table {
+            width: 100%;
+            border-collapse: collapse;
+            margin: 1rem 0;
+        }
+        .endpoint-table th, .endpoint-table td {
+            padding: 0.85rem 1.25rem;
+            text-align: left;
+            border-bottom: 1px solid var(--border);
+            font-size: 0.9rem;
+        }
+        .endpoint-table th {
+            background: var(--code-bg);
+            font-weight: 600;
+            color: var(--text-secondary);
+            text-transform: uppercase;
+            font-size: 0.75rem;
+            letter-spacing: 0.05em;
+        }
+        .endpoint-table tr:hover td { background: #f8f9ff; }
+
+        .method-badge {
+            display: inline-block;
+            padding: 0.2rem 0.6rem;
+            border-radius: 4px;
+            font-size: 0.75rem;
+            font-weight: 700;
+            font-family: 'Courier New', monospace;
+        }
+        .method-badge.get { background: #e6f4ea; color: #1e7e34; }
+        .method-badge.post { background: #e8f0fe; color: #1a73e8; }
+
+        .endpoint-path {
+            font-family: 'Courier New', monospace;
+            font-size: 0.9rem;
+            color: var(--primary-dark);
+            font-weight: 600;
+        }
+
+        /* Code blocks */
+        .code-block {
+            background: #1e1e1e;
+            color: #d4d4d4;
+            border-radius: 8px;
+            padding: 1.25rem;
+            font-family: 'Courier New', Consolas, monospace;
+            font-size: 0.85rem;
+            overflow-x: auto;
+            margin: 1rem 0;
+            line-height: 1.5;
+        }
+        .code-block .key { color: #9cdcfe; }
+        .code-block .string { color: #ce9178; }
+        .code-block .comment { color: #6a9955; }
+        .code-block .number { color: #b5cea8; }
+
+        /* Architecture layout */
+        .arch-diagram {
+            background: var(--card-bg);
+            border-radius: 12px;
+            padding: 2rem;
+            margin: 1.5rem 0;
+            box-shadow: 0 1px 3px rgba(0,0,0,0.08);
+            border: 1px solid var(--border);
+        }
+
+        .arch-layers {
+            display: flex;
+            flex-direction: column;
+            gap: 1.25rem;
+        }
+
+        .arch-layer {
+            border-radius: 10px;
+            padding: 1.25rem;
+            display: flex;
+            align-items: center;
+            gap: 1rem;
+        }
+
+        .arch-layer-label {
+            writing-mode: vertical-rl;
+            text-orientation: mixed;
+            transform: rotate(180deg);
+            font-weight: 700;
+            font-size: 0.7rem;
+            text-transform: uppercase;
+            letter-spacing: 0.1em;
+            white-space: nowrap;
+            min-width: 30px;
+        }
+
+        .arch-layer-content {
+            display: flex;
+            gap: 1rem;
+            flex-wrap: wrap;
+            flex: 1;
+        }
+
+        .arch-component {
+            background: white;
+            border-radius: 8px;
+            padding: 0.75rem 1.25rem;
+            font-size: 0.85rem;
+            font-weight: 500;
+            border: 1px solid rgba(0,0,0,0.15);
+            text-align: center;
+            min-width: 150px;
+        }
+        .arch-component .sub { font-size: 0.75rem; color: var(--text-secondary); font-weight: 400; }
+
+        .layer-client { background: #e8f0fe; border: 2px solid var(--primary); }
+        .layer-client .arch-layer-label { color: var(--primary-dark); }
+
+        .layer-endpoint { background: #e6f4ea; border: 2px solid var(--secondary); }
+        .layer-endpoint .arch-layer-label { color: #1e7e34; }
+
+        .layer-service { background: #fef7e0; border: 2px solid var(--warning); }
+        .layer-service .arch-layer-label { color: #9a6700; }
+
+        .layer-external { background: #fce8e6; border: 2px solid var(--accent); }
+        .layer-external .arch-layer-label { color: #c62828; }
+
+        .layer-data { background: #f3e8fd; border: 2px solid #7c3aed; }
+        .layer-data .arch-layer-label { color: #5b21b6; }
+
+        /* Chunk visualization */
+        .chunk-viz {
+            display: flex;
+            flex-direction: column;
+            gap: 0.5rem;
+            margin: 1rem 0;
+        }
+        .chunk-bar {
+            display: flex;
+            align-items: stretch;
+            height: 40px;
+            border-radius: 6px;
+            overflow: hidden;
+            font-size: 0.75rem;
+            font-weight: 600;
+        }
+        .chunk-segment {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: white;
+            padding: 0 0.5rem;
+            white-space: nowrap;
+        }
+        .chunk-main { flex: 4; }
+        .chunk-overlap { flex: 1; opacity: 0.7; }
+
+        .chunk-colors-1 .chunk-main { background: #1a73e8; }
+        .chunk-colors-1 .chunk-overlap { background: #7baaf7; }
+        .chunk-colors-2 .chunk-main { background: #34a853; }
+        .chunk-colors-2 .chunk-overlap { background: #81c995; }
+        .chunk-colors-3 .chunk-main { background: #ea4335; }
+        .chunk-colors-3 .chunk-overlap { background: #f28b82; }
+
+        /* Similarity visualization */
+        .sim-results { margin: 1rem 0; }
+        .sim-row {
+            display: flex;
+            align-items: center;
+            gap: 1rem;
+            margin-bottom: 0.75rem;
+        }
+        .sim-rank {
+            width: 32px;
+            height: 32px;
+            border-radius: 50%;
+            background: var(--primary);
+            color: white;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-weight: 700;
+            font-size: 0.85rem;
+            flex-shrink: 0;
+        }
+        .sim-bar-container { flex: 1; }
+        .sim-label { font-size: 0.8rem; margin-bottom: 0.25rem; color: var(--text-secondary); }
+        .sim-bar-track { background: var(--code-bg); border-radius: 6px; height: 24px; position: relative; }
+        .sim-bar-fill {
+            height: 100%;
+            border-radius: 6px;
+            display: flex;
+            align-items: center;
+            justify-content: flex-end;
+            padding-right: 0.5rem;
+            font-size: 0.75rem;
+            font-weight: 700;
+            color: white;
+        }
+        .sim-bar-fill.high { background: linear-gradient(90deg, #34a853, #1e7e34); }
+        .sim-bar-fill.medium { background: linear-gradient(90deg, #fbbc04, #f9a825); }
+        .sim-bar-fill.low { background: linear-gradient(90deg, #ea4335, #c62828); }
+
+        /* Info box */
+        .info-box {
+            background: #e8f0fe;
+            border-left: 4px solid var(--primary);
+            padding: 1rem 1.25rem;
+            border-radius: 0 8px 8px 0;
+            margin: 1rem 0;
+            font-size: 0.9rem;
+        }
+        .info-box.warning {
+            background: #fef7e0;
+            border-left-color: var(--warning);
+        }
+
+        /* Cosine similarity visual */
+        .cosine-container {
+            display: flex;
+            gap: 2rem;
+            align-items: center;
+            justify-content: center;
+            margin: 1.5rem 0;
+            flex-wrap: wrap;
+        }
+        .cosine-example {
+            text-align: center;
+        }
+        .cosine-example .vectors {
+            width: 120px;
+            height: 120px;
+            border-radius: 50%;
+            border: 2px solid var(--border);
+            position: relative;
+            margin: 0 auto 0.75rem;
+            background: #fafafa;
+        }
+        .cosine-example .vec-line {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            width: 50px;
+            height: 3px;
+            transform-origin: left center;
+            border-radius: 2px;
+        }
+        .vec-a { background: var(--primary); }
+        .vec-b { background: var(--accent); }
+
+        /* DB Schema */
+        .schema-table {
+            width: 100%;
+            border-collapse: collapse;
+            margin: 1rem 0;
+            font-size: 0.85rem;
+        }
+        .schema-table th {
+            background: #7c3aed;
+            color: white;
+            padding: 0.65rem 1rem;
+            text-align: left;
+            font-size: 0.8rem;
+        }
+        .schema-table td {
+            padding: 0.6rem 1rem;
+            border-bottom: 1px solid var(--border);
+        }
+        .schema-table tr:nth-child(even) td { background: #faf8ff; }
+        .schema-table .col-type {
+            font-family: 'Courier New', monospace;
+            color: #7c3aed;
+            font-weight: 600;
+            font-size: 0.8rem;
+        }
+
+        /* Footer */
+        .footer {
+            background: var(--text);
+            color: rgba(255,255,255,0.7);
+            padding: 2rem;
+            text-align: center;
+            font-size: 0.85rem;
+            margin-top: 3rem;
+        }
+
+        /* Responsive */
+        @media (max-width: 768px) {
+            .header h1 { font-size: 1.75rem; }
+            .container { padding: 1rem; }
+            .flow-container { flex-direction: column; }
+            .flow-arrow { transform: rotate(90deg); }
+            .model-grid { grid-template-columns: 1fr; }
+            .arch-layer { flex-direction: column; }
+            .arch-layer-label { writing-mode: horizontal-tb; transform: none; }
+        }
+    </style>
+</head>
+<body>
+
+<!-- HEADER -->
+<div class="header">
+    <h1>Akka RAG POC</h1>
+    <div class="subtitle">Retrieval-Augmented Generation with Akka SDK, Ollama & pgvector</div>
+    <div class="tech-badges">
+        <span class="badge">Akka SDK 3.5.9</span>
+        <span class="badge">Java 21</span>
+        <span class="badge">Ollama</span>
+        <span class="badge">PostgreSQL + pgvector</span>
+        <span class="badge">nomic-embed-text</span>
+        <span class="badge">qwen2.5:0.5b</span>
+    </div>
+</div>
+
+<!-- NAVIGATION -->
+<nav class="nav">
+    <ul>
+        <li><a href="#overview">Overview</a></li>
+        <li><a href="#architecture">Architecture</a></li>
+        <li><a href="#models">AI Models</a></li>
+        <li><a href="#ingestion">Ingestion Flow</a></li>
+        <li><a href="#chunking">Chunking</a></li>
+        <li><a href="#embeddings">Embeddings</a></li>
+        <li><a href="#query">Query Flow</a></li>
+        <li><a href="#vector-search">Vector Search</a></li>
+        <li><a href="#endpoints">API Endpoints</a></li>
+        <li><a href="#database">Database</a></li>
+        <li><a href="#config">Configuration</a></li>
+    </ul>
+</nav>
+
+<div class="container">
+
+    <!-- ===================== OVERVIEW ===================== -->
+    <section id="overview" class="section">
+        <h2 class="section-title">System Overview</h2>
+        <div class="card">
+            <p>This application implements a <strong>Retrieval-Augmented Generation (RAG)</strong> pipeline built on the <strong>Akka SDK</strong> framework. RAG enhances LLM responses by first retrieving relevant documents from a knowledge base, then providing them as context to the language model when generating answers.</p>
+            <br>
+            <p>The system uses <strong>two separate AI models</strong> served locally via <strong>Ollama</strong>:</p>
+            <ul style="margin: 1rem 0 0 1.5rem;">
+                <li><strong>Embedding Model</strong> (<code>nomic-embed-text</code>) &mdash; converts text into 768-dimensional vectors</li>
+                <li><strong>Chat/LLM Model</strong> (<code>qwen2.5:0.5b</code>) &mdash; generates natural language answers from context</li>
+            </ul>
+            <br>
+            <p>Documents are chunked, embedded, and stored in <strong>PostgreSQL with the pgvector extension</strong>. When a user asks a question, it is embedded using the same model, matched against stored vectors via cosine similarity, and the top matching chunks are sent to the chat model as context.</p>
+        </div>
+
+        <!-- High-level flow -->
+        <div class="flow-diagram">
+            <h3 style="text-align:center; margin-bottom:1.5rem; color:var(--text-secondary);">High-Level System Flow</h3>
+            <div class="flow-container">
+                <div class="flow-step">
+                    <div class="flow-box user">
+                        <div class="icon">&#128100;</div>
+                        <div>User / Client</div>
+                        <div class="label">Postman, curl</div>
+                    </div>
+                </div>
+                <div class="flow-arrow">&#10132;</div>
+                <div class="flow-step">
+                    <div class="flow-box api">
+                        <div class="icon">&#127760;</div>
+                        <div>Akka HTTP Endpoint</div>
+                        <div class="label">Port 9000</div>
+                    </div>
+                </div>
+                <div class="flow-arrow">&#10132;</div>
+                <div class="flow-step">
+                    <div class="flow-box service">
+                        <div class="icon">&#9881;</div>
+                        <div>RAG Service</div>
+                        <div class="label">Orchestrator</div>
+                    </div>
+                </div>
+                <div class="flow-arrow">&#10132;</div>
+                <div class="flow-step">
+                    <div class="flow-box model">
+                        <div class="icon">&#129302;</div>
+                        <div>Ollama Models</div>
+                        <div class="label">Embed + Chat</div>
+                    </div>
+                </div>
+                <div class="flow-arrow">&#10132;</div>
+                <div class="flow-step">
+                    <div class="flow-box db">
+                        <div class="icon">&#128451;</div>
+                        <div>PostgreSQL + pgvector</div>
+                        <div class="label">Vector Store</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- ===================== ARCHITECTURE ===================== -->
+    <section id="architecture" class="section">
+        <h2 class="section-title">System Architecture</h2>
+
+        <div class="arch-diagram">
+            <h3 style="text-align:center; margin-bottom:1.5rem; color:var(--text-secondary);">Layered Architecture</h3>
+            <div class="arch-layers">
+                <!-- Client Layer -->
+                <div class="arch-layer layer-client">
+                    <div class="arch-layer-label">Client</div>
+                    <div class="arch-layer-content">
+                        <div class="arch-component">Postman / curl / Browser<div class="sub">HTTP Client</div></div>
+                    </div>
+                </div>
+
+                <!-- Endpoint Layer -->
+                <div class="arch-layer layer-endpoint">
+                    <div class="arch-layer-label">Endpoint</div>
+                    <div class="arch-layer-content">
+                        <div class="arch-component">RagEndpoint<div class="sub">@HttpEndpoint("/api")</div></div>
+                    </div>
+                </div>
+
+                <!-- Service Layer -->
+                <div class="arch-layer layer-service">
+                    <div class="arch-layer-label">Service</div>
+                    <div class="arch-layer-content">
+                        <div class="arch-component">RagService<div class="sub">Pipeline Orchestrator</div></div>
+                        <div class="arch-component">DocumentIngestionService<div class="sub">Chunking & Ingestion</div></div>
+                        <div class="arch-component">EmbeddingService<div class="sub">Ollama /api/embed</div></div>
+                        <div class="arch-component">VectorStoreService<div class="sub">pgvector CRUD</div></div>
+                    </div>
+                </div>
+
+                <!-- External Layer -->
+                <div class="arch-layer layer-external">
+                    <div class="arch-layer-label">External</div>
+                    <div class="arch-layer-content">
+                        <div class="arch-component">Ollama Server<div class="sub">localhost:11434</div></div>
+                        <div class="arch-component">nomic-embed-text<div class="sub">Embedding Model (137M)</div></div>
+                        <div class="arch-component">qwen2.5:0.5b<div class="sub">Chat Model (0.5B)</div></div>
+                    </div>
+                </div>
+
+                <!-- Data Layer -->
+                <div class="arch-layer layer-data">
+                    <div class="arch-layer-label">Data</div>
+                    <div class="arch-layer-content">
+                        <div class="arch-component">PostgreSQL<div class="sub">localhost:5432/ragdb</div></div>
+                        <div class="arch-component">document_chunks table<div class="sub">pgvector extension</div></div>
+                        <div class="arch-component">HNSW Index<div class="sub">vector_cosine_ops</div></div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Dependency Wiring -->
+        <div class="card">
+            <h3>Dependency Wiring (RagServiceSetup.java)</h3>
+            <p style="margin-bottom:1rem;">At startup, the <code>@Setup</code>-annotated <code>RagServiceSetup</code> reads configuration from <code>application.conf</code> and constructs all services, registering them with Akka's <code>DependencyProvider</code> for injection into endpoints.</p>
+            <div class="flow-diagram" style="box-shadow:none; border:none; padding:1rem 0;">
+                <div class="flow-container">
+                    <div class="flow-step">
+                        <div class="flow-box api" style="font-size:0.8rem;">
+                            <div>application.conf</div>
+                        </div>
+                    </div>
+                    <div class="flow-arrow">&#10132;</div>
+                    <div class="flow-step">
+                        <div class="flow-box service" style="font-size:0.8rem;">
+                            <div>RagServiceSetup</div>
+                            <div class="label">@Setup</div>
+                        </div>
+                    </div>
+                    <div class="flow-arrow">&#10132;</div>
+                    <div class="flow-step">
+                        <div class="flow-box result" style="font-size:0.8rem;">
+                            <div>DependencyProvider</div>
+                            <div class="label">Service Registry</div>
+                        </div>
+                    </div>
+                    <div class="flow-arrow">&#10132;</div>
+                    <div class="flow-step">
+                        <div class="flow-box api" style="font-size:0.8rem;">
+                            <div>RagEndpoint</div>
+                            <div class="label">Injected Services</div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- ===================== MODELS ===================== -->
+    <section id="models" class="section">
+        <h2 class="section-title">AI Models (2 Models)</h2>
+
+        <div class="info-box">
+            The system uses <strong>two separate AI models</strong>, both served locally by Ollama on port 11434. Each model serves a distinct purpose in the RAG pipeline and they are never interchangeable.
+        </div>
+
+        <div class="model-grid">
+            <!-- Embedding Model -->
+            <div class="model-card">
+                <div class="model-card-header embedding">Model 1: Embedding Model</div>
+                <div class="model-card-body">
+                    <table>
+                        <tr><td>Name</td><td><strong>nomic-embed-text</strong></td></tr>
+                        <tr><td>Parameters</td><td>137 Million</td></tr>
+                        <tr><td>Architecture</td><td>nomic-bert (GGUF F16)</td></tr>
+                        <tr><td>Output</td><td>768-dimensional float vector</td></tr>
+                        <tr><td>Size on Disk</td><td>274 MB</td></tr>
+                        <tr><td>Ollama API</td><td><code>POST /api/embed</code></td></tr>
+                        <tr><td>Purpose</td><td>Converts text into numerical vector representations for semantic similarity search</td></tr>
+                        <tr><td>Used In</td><td>Ingestion (all chunks) + Query (user question)</td></tr>
+                    </table>
+                </div>
+            </div>
+
+            <!-- Chat Model -->
+            <div class="model-card">
+                <div class="model-card-header chat">Model 2: Chat / LLM Model</div>
+                <div class="model-card-body">
+                    <table>
+                        <tr><td>Name</td><td><strong>qwen2.5:0.5b</strong></td></tr>
+                        <tr><td>Parameters</td><td>500 Million (0.5B)</td></tr>
+                        <tr><td>Architecture</td><td>Qwen2 (GGUF Q4_K_M)</td></tr>
+                        <tr><td>Output</td><td>Natural language text response</td></tr>
+                        <tr><td>Size on Disk</td><td>397 MB</td></tr>
+                        <tr><td>Ollama API</td><td><code>POST /api/chat</code></td></tr>
+                        <tr><td>Purpose</td><td>Reads retrieved document context and generates a coherent answer to the user's question</td></tr>
+                        <tr><td>Used In</td><td>Query only (final answer generation)</td></tr>
+                    </table>
+                </div>
+            </div>
+        </div>
+
+        <!-- Model interaction diagram -->
+        <div class="flow-diagram">
+            <h3 style="text-align:center; margin-bottom:1.5rem; color:var(--text-secondary);">When Each Model Is Called</h3>
+            <div class="flow-container">
+                <div class="flow-step">
+                    <div class="flow-box user">
+                        <div>Ingestion</div>
+                        <div class="label">POST /api/ingest</div>
+                    </div>
+                </div>
+                <div class="flow-arrow">&#10132;</div>
+                <div class="flow-step">
+                    <div class="flow-box model" style="background:#f3e8fd; border-color:#7c3aed; color:#5b21b6;">
+                        <div class="icon">&#129302;</div>
+                        <div>nomic-embed-text</div>
+                        <div class="label">Embedding ONLY</div>
+                    </div>
+                </div>
+                <div style="width:3rem;"></div>
+                <div class="flow-step">
+                    <div class="flow-box user">
+                        <div>Query</div>
+                        <div class="label">POST /api/ask</div>
+                    </div>
+                </div>
+                <div class="flow-arrow">&#10132;</div>
+                <div class="flow-step">
+                    <div class="flow-box model" style="background:#f3e8fd; border-color:#7c3aed; color:#5b21b6;">
+                        <div class="icon">&#129302;</div>
+                        <div>nomic-embed-text</div>
+                        <div class="label">Embed question</div>
+                    </div>
+                </div>
+                <div class="flow-arrow">+</div>
+                <div class="flow-step">
+                    <div class="flow-box model">
+                        <div class="icon">&#128172;</div>
+                        <div>qwen2.5:0.5b</div>
+                        <div class="label">Generate answer</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- ===================== INGESTION FLOW ===================== -->
+    <section id="ingestion" class="section">
+        <h2 class="section-title">Document Ingestion Flow</h2>
+
+        <div class="card">
+            <p>The ingestion pipeline loads documents from the classpath (<code>src/main/resources/md-docs/</code>), splits them into overlapping chunks, generates an embedding vector for each chunk using the embedding model, and stores them in PostgreSQL with pgvector.</p>
+            <br>
+            <p><strong>Source documents (4 files, 61 total chunks):</strong></p>
+            <ul style="margin: 0.5rem 0 0 1.5rem;">
+                <li><code>akka-overview.md</code> (3,245 chars) &rarr; 13 chunks</li>
+                <li><code>microservices-patterns.md</code> (4,092 chars) &rarr; 16 chunks</li>
+                <li><code>event-sourcing.md</code> (3,500~ chars) &rarr; 14 chunks</li>
+                <li><code>cloud-deployment.md</code> (4,500~ chars) &rarr; 18 chunks</li>
+            </ul>
+        </div>
+
+        <!-- Ingestion vertical flow -->
+        <div class="flow-diagram">
+            <h3 style="text-align:center; margin-bottom:1.5rem; color:var(--text-secondary);">Ingestion Pipeline (POST /api/ingest)</h3>
+            <div class="flow-vertical">
+                <div class="flow-step">
+                    <div class="flow-box user">
+                        <div class="step-number">1</div>
+                        <div class="text-content">
+                            <div>Load Documents from Classpath</div>
+                            <div class="label">Read manifest.txt, load each .md file</div>
+                        </div>
+                    </div>
+                </div>
+                <div class="flow-arrow-down">&#11015;</div>
+                <div class="flow-step">
+                    <div class="flow-box service">
+                        <div class="step-number">2</div>
+                        <div class="text-content">
+                            <div>Delete Existing Chunks</div>
+                            <div class="label">Remove old chunks for re-ingestion idempotency</div>
+                        </div>
+                    </div>
+                </div>
+                <div class="flow-arrow-down">&#11015;</div>
+                <div class="flow-step">
+                    <div class="flow-box service">
+                        <div class="step-number">3</div>
+                        <div class="text-content">
+                            <div>Chunk Text (500 chars, 100 overlap)</div>
+                            <div class="label">Split at sentence/paragraph boundaries with overlap</div>
+                        </div>
+                    </div>
+                </div>
+                <div class="flow-arrow-down">&#11015;</div>
+                <div class="flow-step">
+                    <div class="flow-box model" style="background:#f3e8fd; border-color:#7c3aed; color:#5b21b6;">
+                        <div class="step-number">4</div>
+                        <div class="text-content">
+                            <div>Generate Embeddings (nomic-embed-text)</div>
+                            <div class="label">Each chunk &rarr; POST /api/embed &rarr; 768-dim float[]</div>
+                        </div>
+                    </div>
+                </div>
+                <div class="flow-arrow-down">&#11015;</div>
+                <div class="flow-step">
+                    <div class="flow-box db">
+                        <div class="step-number">5</div>
+                        <div class="text-content">
+                            <div>Batch Insert into PostgreSQL</div>
+                            <div class="label">Store document_name, content, chunk_index, embedding vector</div>
+                        </div>
+                    </div>
+                </div>
+                <div class="flow-arrow-down">&#11015;</div>
+                <div class="flow-step">
+                    <div class="flow-box result">
+                        <div class="step-number">6</div>
+                        <div class="text-content">
+                            <div>Return IngestResponse</div>
+                            <div class="label">{ documentsProcessed: 4, chunksCreated: 61 }</div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- ===================== CHUNKING ===================== -->
+    <section id="chunking" class="section">
+        <h2 class="section-title">Text Chunking Strategy</h2>
+
+        <div class="card">
+            <h3>Why Chunk?</h3>
+            <p>LLMs have context limits and embedding models work better with focused text. Chunking splits large documents into smaller, semantically meaningful pieces while maintaining overlap so that information at boundaries isn't lost.</p>
+        </div>
+
+        <div class="card">
+            <h3>Chunking Parameters</h3>
+            <table class="endpoint-table">
+                <tr><th>Parameter</th><th>Value</th><th>Description</th></tr>
+                <tr><td><strong>Chunk Size</strong></td><td>500 characters</td><td>Maximum length of each chunk</td></tr>
+                <tr><td><strong>Chunk Overlap</strong></td><td>100 characters</td><td>Characters shared between adjacent chunks</td></tr>
+            </table>
+        </div>
+
+        <div class="card">
+            <h3>Overlapping Chunks Visualization</h3>
+            <p style="margin-bottom:1rem;">Each chunk overlaps with its neighbor by 100 characters. This ensures sentences that fall on boundaries are preserved in at least one complete chunk:</p>
+            <div class="chunk-viz">
+                <div class="chunk-bar chunk-colors-1">
+                    <div class="chunk-segment chunk-main">Chunk 1 (400 chars unique)</div>
+                    <div class="chunk-segment chunk-overlap">100 overlap</div>
+                </div>
+                <div class="chunk-bar chunk-colors-2">
+                    <div class="chunk-segment chunk-overlap">100 overlap</div>
+                    <div class="chunk-segment chunk-main">Chunk 2 (400 chars unique)</div>
+                    <div class="chunk-segment chunk-overlap">100 overlap</div>
+                </div>
+                <div class="chunk-bar chunk-colors-3">
+                    <div class="chunk-segment chunk-overlap">100 overlap</div>
+                    <div class="chunk-segment chunk-main">Chunk 3 (remaining text)</div>
+                </div>
+            </div>
+        </div>
+
+        <div class="card">
+            <h3>Smart Break Point Selection</h3>
+            <p style="margin-bottom:1rem;">The chunker tries to break at natural text boundaries rather than cutting mid-sentence. Priority order:</p>
+            <ol style="margin-left:1.5rem;">
+                <li style="margin-bottom:0.5rem;"><strong>Paragraph break</strong> (<code>\n\n</code>) &mdash; highest priority, preserves paragraph structure</li>
+                <li style="margin-bottom:0.5rem;"><strong>Sentence end</strong> (<code>.</code> <code>!</code> <code>?</code>) &mdash; preserves complete sentences</li>
+                <li style="margin-bottom:0.5rem;"><strong>Line break</strong> (<code>\n</code>) &mdash; preserves line-level structure</li>
+                <li style="margin-bottom:0.5rem;"><strong>Space</strong> &mdash; avoids breaking mid-word</li>
+                <li><strong>Hard cut</strong> &mdash; fallback at exactly chunk size</li>
+            </ol>
+        </div>
+    </section>
+
+    <!-- ===================== EMBEDDINGS ===================== -->
+    <section id="embeddings" class="section">
+        <h2 class="section-title">How Embeddings Work</h2>
+
+        <div class="card">
+            <h3>What is an Embedding?</h3>
+            <p>An embedding is a numerical representation of text as a <strong>768-dimensional float vector</strong> (array of 768 decimal numbers). Semantically similar texts produce vectors that are close together in this high-dimensional space, enabling mathematical similarity comparison.</p>
+        </div>
+
+        <div class="flow-diagram">
+            <h3 style="text-align:center; margin-bottom:1.5rem; color:var(--text-secondary);">Embedding Generation Process</h3>
+            <div class="flow-container">
+                <div class="flow-step">
+                    <div class="flow-box service">
+                        <div>"What is event sourcing?"</div>
+                        <div class="label">Raw text</div>
+                    </div>
+                </div>
+                <div class="flow-arrow">&#10132;</div>
+                <div class="flow-step">
+                    <div class="flow-box model" style="background:#f3e8fd; border-color:#7c3aed; color:#5b21b6;">
+                        <div>EmbeddingService</div>
+                        <div class="label">POST /api/embed</div>
+                    </div>
+                </div>
+                <div class="flow-arrow">&#10132;</div>
+                <div class="flow-step">
+                    <div class="flow-box model">
+                        <div class="icon">&#129302;</div>
+                        <div>nomic-embed-text</div>
+                        <div class="label">Ollama model</div>
+                    </div>
+                </div>
+                <div class="flow-arrow">&#10132;</div>
+                <div class="flow-step" style="min-width:200px;">
+                    <div class="flow-box result">
+                        <div>[0.023, -0.118, 0.445, ...]</div>
+                        <div class="label">768 floats</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="card">
+            <h3>Ollama Embed API Request/Response</h3>
+            <div class="code-block">
+                <span class="comment">// Request to Ollama</span><br>
+                POST http://localhost:11434/api/embed<br><br>
+                {<br>
+                &nbsp;&nbsp;<span class="key">"model"</span>: <span class="string">"nomic-embed-text"</span>,<br>
+                &nbsp;&nbsp;<span class="key">"input"</span>: <span class="string">"Event sourcing stores all changes as events..."</span><br>
+                }<br><br>
+                <span class="comment">// Response from Ollama</span><br>
+                {<br>
+                &nbsp;&nbsp;<span class="key">"embeddings"</span>: [<br>
+                &nbsp;&nbsp;&nbsp;&nbsp;[<span class="number">0.023</span>, <span class="number">-0.118</span>, <span class="number">0.445</span>, ... ] <span class="comment">// 768 floats</span><br>
+                &nbsp;&nbsp;]<br>
+                }
+            </div>
+        </div>
+
+        <div class="info-box">
+            <strong>Critical Rule:</strong> The same embedding model must be used for both ingestion and querying. If you embed documents with <code>nomic-embed-text</code>, you must also embed queries with <code>nomic-embed-text</code>. Using different models produces incompatible vector spaces.
+        </div>
+    </section>
+
+    <!-- ===================== QUERY FLOW ===================== -->
+    <section id="query" class="section">
+        <h2 class="section-title">Query / Ask Flow (RAG Pipeline)</h2>
+
+        <div class="card">
+            <p>When a user asks a question, the system executes a 5-step RAG pipeline that combines vector similarity search with LLM generation to produce grounded, contextual answers.</p>
+        </div>
+
+        <!-- Query vertical flow -->
+        <div class="flow-diagram">
+            <h3 style="text-align:center; margin-bottom:1.5rem; color:var(--text-secondary);">RAG Pipeline (POST /api/ask)</h3>
+            <div class="flow-vertical">
+                <div class="flow-step">
+                    <div class="flow-box user">
+                        <div class="step-number">1</div>
+                        <div class="text-content">
+                            <div>User Sends Question</div>
+                            <div class="label">{ "question": "What is event sourcing?" }</div>
+                        </div>
+                    </div>
+                </div>
+                <div class="flow-arrow-down">&#11015;</div>
+                <div class="flow-step">
+                    <div class="flow-box model" style="background:#f3e8fd; border-color:#7c3aed; color:#5b21b6;">
+                        <div class="step-number">2</div>
+                        <div class="text-content">
+                            <div>Embed Question (nomic-embed-text)</div>
+                            <div class="label">"What is event sourcing?" &rarr; [0.023, -0.118, ...] (768-dim)</div>
+                        </div>
+                    </div>
+                </div>
+                <div class="flow-arrow-down">&#11015;</div>
+                <div class="flow-step">
+                    <div class="flow-box db">
+                        <div class="step-number">3</div>
+                        <div class="text-content">
+                            <div>Vector Similarity Search (pgvector)</div>
+                            <div class="label">Cosine similarity against 61 stored chunks &rarr; Top 2 results (similarity &ge; 0.3)</div>
+                        </div>
+                    </div>
+                </div>
+                <div class="flow-arrow-down">&#11015;</div>
+                <div class="flow-step">
+                    <div class="flow-box service">
+                        <div class="step-number">4</div>
+                        <div class="text-content">
+                            <div>Build Context Prompt</div>
+                            <div class="label">System prompt + retrieved chunks + user question &rarr; structured prompt</div>
+                        </div>
+                    </div>
+                </div>
+                <div class="flow-arrow-down">&#11015;</div>
+                <div class="flow-step">
+                    <div class="flow-box model">
+                        <div class="step-number">5</div>
+                        <div class="text-content">
+                            <div>Generate Answer (qwen2.5:0.5b)</div>
+                            <div class="label">Chat model reads context + question &rarr; generates natural language answer</div>
+                        </div>
+                    </div>
+                </div>
+                <div class="flow-arrow-down">&#11015;</div>
+                <div class="flow-step">
+                    <div class="flow-box result">
+                        <div class="step-number">6</div>
+                        <div class="text-content">
+                            <div>Return Answer + Sources</div>
+                            <div class="label">{ answer: "...", sources: [{ documentName, relevanceScore }] }</div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Context prompt example -->
+        <div class="card">
+            <h3>Step 4: How the Context Prompt is Built</h3>
+            <p style="margin-bottom:1rem;">The RagService assembles a structured prompt with the system instruction, retrieved chunks (with source attribution), and the user's question:</p>
+            <div class="code-block">
+                <span class="comment">// Messages sent to qwen2.5:0.5b via Ollama /api/chat</span><br><br>
+                <span class="key">System Message:</span><br>
+                <span class="string">"You are a helpful assistant that answers questions based on</span><br>
+                <span class="string">&nbsp;provided context. Always ground your answers in the provided</span><br>
+                <span class="string">&nbsp;context. If the context doesn't contain relevant information,</span><br>
+                <span class="string">&nbsp;clearly state that. Be concise and accurate."</span><br><br>
+                <span class="key">User Message:</span><br>
+                <span class="string">Use the following context to answer the question.</span><br>
+                <span class="string">Only use information from the provided context.</span><br><br>
+                <span class="string">--- CONTEXT ---</span><br><br>
+                <span class="string">[Source: event-sourcing.md | Relevance: 0.74]</span><br>
+                <span class="string">Event sourcing is a technique where each change to</span><br>
+                <span class="string">application state is stored as an event...</span><br><br>
+                <span class="string">[Source: event-sourcing.md | Relevance: 0.71]</span><br>
+                <span class="string">The Akka SDK uses event sourcing with sealed interfaces...</span><br><br>
+                <span class="string">--- END CONTEXT ---</span><br><br>
+                <span class="string">Question: What is event sourcing?</span>
+            </div>
+        </div>
+    </section>
+
+    <!-- ===================== VECTOR SEARCH ===================== -->
+    <section id="vector-search" class="section">
+        <h2 class="section-title">Vector Search & Ranking</h2>
+
+        <div class="card">
+            <h3>How Cosine Similarity Works</h3>
+            <p>Cosine similarity measures the angle between two vectors. A score of 1.0 means identical direction (identical meaning), 0.0 means orthogonal (unrelated), and -1.0 means opposite. The system uses the <code>&lt;=&gt;</code> operator in pgvector which computes cosine <em>distance</em>, then converts to similarity via <code>1 - distance</code>.</p>
+
+            <div class="cosine-container">
+                <div class="cosine-example">
+                    <div class="vectors">
+                        <div class="vec-line vec-a" style="transform: rotate(-15deg); width:50px;"></div>
+                        <div class="vec-line vec-b" style="transform: rotate(-25deg); width:50px;"></div>
+                    </div>
+                    <strong style="color:var(--secondary);">High Similarity (~0.95)</strong>
+                    <div style="font-size:0.8rem; color:var(--text-secondary);">Small angle = similar meaning</div>
+                </div>
+                <div class="cosine-example">
+                    <div class="vectors">
+                        <div class="vec-line vec-a" style="transform: rotate(-10deg); width:50px;"></div>
+                        <div class="vec-line vec-b" style="transform: rotate(-55deg); width:50px;"></div>
+                    </div>
+                    <strong style="color:var(--warning);">Medium Similarity (~0.60)</strong>
+                    <div style="font-size:0.8rem; color:var(--text-secondary);">Moderate angle = related</div>
+                </div>
+                <div class="cosine-example">
+                    <div class="vectors">
+                        <div class="vec-line vec-a" style="transform: rotate(-5deg); width:50px;"></div>
+                        <div class="vec-line vec-b" style="transform: rotate(-85deg); width:50px;"></div>
+                    </div>
+                    <strong style="color:var(--accent);">Low Similarity (~0.10)</strong>
+                    <div style="font-size:0.8rem; color:var(--text-secondary);">Large angle = unrelated</div>
+                </div>
+            </div>
+        </div>
+
+        <div class="card">
+            <h3>Search Query (pgvector SQL)</h3>
+            <div class="code-block">
+                <span class="key">SELECT</span> document_name, content,<br>
+                &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<span class="number">1 - (embedding &lt;=&gt; ?)</span> <span class="key">AS</span> similarity<br>
+                <span class="key">FROM</span> document_chunks<br>
+                <span class="key">WHERE</span> <span class="number">1 - (embedding &lt;=&gt; ?)</span> &gt;= <span class="number">0.3</span> &nbsp;&nbsp;<span class="comment">-- minimum similarity threshold</span><br>
+                <span class="key">ORDER BY</span> embedding &lt;=&gt; ? &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<span class="comment">-- ascending distance = descending similarity</span><br>
+                <span class="key">LIMIT</span> <span class="number">2</span> &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<span class="comment">-- TOP_K = 2</span>
+            </div>
+        </div>
+
+        <div class="card">
+            <h3>Ranking & Selection Process</h3>
+            <p style="margin-bottom:1rem;">From 61 stored chunks, the system selects the top 2 most relevant:</p>
+
+            <div class="sim-results">
+                <div class="sim-row">
+                    <div class="sim-rank">1</div>
+                    <div class="sim-bar-container">
+                        <div class="sim-label">event-sourcing.md (chunk 3)</div>
+                        <div class="sim-bar-track">
+                            <div class="sim-bar-fill high" style="width:74%;">0.74</div>
+                        </div>
+                    </div>
+                </div>
+                <div class="sim-row">
+                    <div class="sim-rank">2</div>
+                    <div class="sim-bar-container">
+                        <div class="sim-label">event-sourcing.md (chunk 1)</div>
+                        <div class="sim-bar-track">
+                            <div class="sim-bar-fill high" style="width:71%;">0.71</div>
+                        </div>
+                    </div>
+                </div>
+                <div class="sim-row" style="opacity:0.4;">
+                    <div class="sim-rank" style="background:var(--text-secondary);">3</div>
+                    <div class="sim-bar-container">
+                        <div class="sim-label">event-sourcing.md (chunk 5) <em>&mdash; not selected (TOP_K=2)</em></div>
+                        <div class="sim-bar-track">
+                            <div class="sim-bar-fill medium" style="width:64%;">0.64</div>
+                        </div>
+                    </div>
+                </div>
+                <div class="sim-row" style="opacity:0.25;">
+                    <div class="sim-rank" style="background:var(--text-secondary);">...</div>
+                    <div class="sim-bar-container">
+                        <div class="sim-label">58 other chunks with lower similarity</div>
+                        <div class="sim-bar-track">
+                            <div class="sim-bar-fill low" style="width:35%;">0.15 - 0.55</div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="info-box">
+                <strong>Selection criteria:</strong> Only chunks with similarity &ge; 0.3 (<code>MIN_SIMILARITY</code>) are considered. From those, the top 2 (<code>TOP_K</code>) are selected, ranked by cosine similarity descending. The HNSW index enables this search to run in milliseconds even with thousands of vectors.
+            </div>
+        </div>
+    </section>
+
+    <!-- ===================== API ENDPOINTS ===================== -->
+    <section id="endpoints" class="section">
+        <h2 class="section-title">API Endpoints</h2>
+
+        <div class="card">
+            <p>All endpoints are served by the Akka runtime at <code>http://localhost:9000</code> and defined in <code>RagEndpoint.java</code> under the <code>@HttpEndpoint("/api")</code> base path.</p>
+            <table class="endpoint-table" style="margin-top:1rem;">
+                <thead>
+                    <tr>
+                        <th>Method</th>
+                        <th>Path</th>
+                        <th>Purpose</th>
+                        <th>Request Body</th>
+                        <th>Response</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr>
+                        <td><span class="method-badge get">GET</span></td>
+                        <td class="endpoint-path">/api/status</td>
+                        <td>Health check &amp; chunk count</td>
+                        <td><em>None</em></td>
+                        <td><code>{ status, totalChunks }</code></td>
+                    </tr>
+                    <tr>
+                        <td><span class="method-badge post">POST</span></td>
+                        <td class="endpoint-path">/api/ingest</td>
+                        <td>Ingest documents from classpath into vector DB</td>
+                        <td><em>None</em></td>
+                        <td><code>{ documentsProcessed, chunksCreated, message }</code></td>
+                    </tr>
+                    <tr>
+                        <td><span class="method-badge post">POST</span></td>
+                        <td class="endpoint-path">/api/ask</td>
+                        <td>Ask a question (full RAG pipeline)</td>
+                        <td><code>{ "question": "..." }</code></td>
+                        <td><code>{ answer, sources: [{ documentName, relevanceScore }] }</code></td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
+
+        <!-- Endpoint details -->
+        <div class="card">
+            <h3>GET /api/status</h3>
+            <p>Returns system health and the total number of document chunks stored in the vector database.</p>
+            <div class="code-block">
+                <span class="comment">// Request</span><br>
+                curl http://localhost:9000/api/status<br><br>
+                <span class="comment">// Response</span><br>
+                { <span class="key">"status"</span>: <span class="string">"ok"</span>, <span class="key">"totalChunks"</span>: <span class="number">61</span> }
+            </div>
+        </div>
+
+        <div class="card">
+            <h3>POST /api/ingest</h3>
+            <p>Triggers document ingestion from <code>src/main/resources/md-docs/</code>. Reads <code>manifest.txt</code> for the file list, then for each document: deletes existing chunks, re-chunks, embeds, and stores.</p>
+            <div class="code-block">
+                <span class="comment">// Request</span><br>
+                curl -X POST http://localhost:9000/api/ingest<br><br>
+                <span class="comment">// Response</span><br>
+                {<br>
+                &nbsp;&nbsp;<span class="key">"documentsProcessed"</span>: <span class="number">4</span>,<br>
+                &nbsp;&nbsp;<span class="key">"chunksCreated"</span>: <span class="number">61</span>,<br>
+                &nbsp;&nbsp;<span class="key">"message"</span>: <span class="string">"Successfully ingested 4 documents into 61 chunks"</span><br>
+                }
+            </div>
+        </div>
+
+        <div class="card">
+            <h3>POST /api/ask</h3>
+            <p>Executes the full RAG pipeline: embed question &rarr; vector search &rarr; build context &rarr; LLM generation &rarr; return answer with sources.</p>
+            <div class="code-block">
+                <span class="comment">// Request</span><br>
+                curl -X POST http://localhost:9000/api/ask \<br>
+                &nbsp;&nbsp;-H "Content-Type: application/json" \<br>
+                &nbsp;&nbsp;-d '{ <span class="key">"question"</span>: <span class="string">"What is event sourcing?"</span> }'<br><br>
+                <span class="comment">// Response</span><br>
+                {<br>
+                &nbsp;&nbsp;<span class="key">"answer"</span>: <span class="string">"Event sourcing is a data persistence technique..."</span>,<br>
+                &nbsp;&nbsp;<span class="key">"sources"</span>: [<br>
+                &nbsp;&nbsp;&nbsp;&nbsp;{ <span class="key">"documentName"</span>: <span class="string">"event-sourcing.md"</span>, <span class="key">"relevanceScore"</span>: <span class="number">0.738</span> },<br>
+                &nbsp;&nbsp;&nbsp;&nbsp;{ <span class="key">"documentName"</span>: <span class="string">"event-sourcing.md"</span>, <span class="key">"relevanceScore"</span>: <span class="number">0.710</span> }<br>
+                &nbsp;&nbsp;]<br>
+                }
+            </div>
+        </div>
+    </section>
+
+    <!-- ===================== DATABASE ===================== -->
+    <section id="database" class="section">
+        <h2 class="section-title">Database Schema</h2>
+
+        <div class="card">
+            <h3>document_chunks Table</h3>
+            <p style="margin-bottom:1rem;">PostgreSQL with the <code>pgvector</code> extension stores document chunks alongside their embedding vectors:</p>
+            <table class="schema-table">
+                <thead>
+                    <tr>
+                        <th>Column</th>
+                        <th>Type</th>
+                        <th>Description</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr><td><strong>id</strong></td><td class="col-type">BIGSERIAL PK</td><td>Auto-incrementing primary key</td></tr>
+                    <tr><td><strong>document_name</strong></td><td class="col-type">TEXT NOT NULL</td><td>Source file name (e.g., "event-sourcing.md")</td></tr>
+                    <tr><td><strong>content</strong></td><td class="col-type">TEXT NOT NULL</td><td>The actual text content of the chunk</td></tr>
+                    <tr><td><strong>chunk_index</strong></td><td class="col-type">INTEGER NOT NULL</td><td>Position of this chunk within the document (0-based)</td></tr>
+                    <tr><td><strong>embedding</strong></td><td class="col-type">vector(768)</td><td>768-dimensional embedding vector from nomic-embed-text</td></tr>
+                    <tr><td><strong>created_at</strong></td><td class="col-type">TIMESTAMP</td><td>Auto-set creation timestamp</td></tr>
+                </tbody>
+            </table>
+        </div>
+
+        <div class="card">
+            <h3>Indexes</h3>
+            <table class="endpoint-table">
+                <tr><th>Index</th><th>Type</th><th>Purpose</th></tr>
+                <tr>
+                    <td><code>idx_document_chunks_embedding</code></td>
+                    <td>HNSW (vector_cosine_ops)</td>
+                    <td>Approximate nearest neighbor search for fast cosine similarity queries. Config: m=16, ef_construction=64.</td>
+                </tr>
+                <tr>
+                    <td><code>idx_document_chunks_name</code></td>
+                    <td>B-tree</td>
+                    <td>Fast lookup and deletion by document name (for re-ingestion).</td>
+                </tr>
+            </table>
+        </div>
+
+        <div class="card">
+            <h3>Auto-Migration</h3>
+            <p>The <code>VectorStoreService</code> automatically detects if the embedding dimension has changed (e.g., switching from a 1536-dim model to a 768-dim model). When a mismatch is detected, it drops and recreates the table to match the new dimension.</p>
+        </div>
+    </section>
+
+    <!-- ===================== CONFIGURATION ===================== -->
+    <section id="config" class="section">
+        <h2 class="section-title">Configuration</h2>
+
+        <div class="card">
+            <h3>application.conf</h3>
+            <div class="code-block">
+                rag {<br>
+                &nbsp;&nbsp;ollama {<br>
+                &nbsp;&nbsp;&nbsp;&nbsp;base-url = <span class="string">"http://localhost:11434"</span><br>
+                &nbsp;&nbsp;&nbsp;&nbsp;base-url = ${?OLLAMA_BASE_URL}<br><br>
+                &nbsp;&nbsp;&nbsp;&nbsp;embedding-model = <span class="string">"nomic-embed-text"</span><br>
+                &nbsp;&nbsp;&nbsp;&nbsp;chat-model = <span class="string">"qwen2.5:0.5b"</span><br>
+                &nbsp;&nbsp;}<br><br>
+                &nbsp;&nbsp;postgres {<br>
+                &nbsp;&nbsp;&nbsp;&nbsp;jdbc-url = <span class="string">"jdbc:postgresql://localhost:5432/ragdb"</span><br>
+                &nbsp;&nbsp;&nbsp;&nbsp;username = <span class="string">"raguser"</span><br>
+                &nbsp;&nbsp;&nbsp;&nbsp;password = <span class="string">"ragpass"</span><br>
+                &nbsp;&nbsp;}<br><br>
+                &nbsp;&nbsp;embedding {<br>
+                &nbsp;&nbsp;&nbsp;&nbsp;dimension = <span class="number">768</span> <span class="comment">// must match embedding model output</span><br>
+                &nbsp;&nbsp;}<br>
+                }
+            </div>
+        </div>
+
+        <div class="card">
+            <h3>LLM Inference Parameters (RagService)</h3>
+            <table class="endpoint-table">
+                <tr><th>Parameter</th><th>Value</th><th>Effect</th></tr>
+                <tr><td><code>temperature</code></td><td>0.2</td><td>Low randomness for factual, consistent answers</td></tr>
+                <tr><td><code>num_predict</code></td><td>150</td><td>Maximum tokens in the generated answer</td></tr>
+                <tr><td><code>num_ctx</code></td><td>1024</td><td>Context window size (limits total input + output tokens)</td></tr>
+                <tr><td><code>stream</code></td><td>false</td><td>Wait for complete response (not streaming)</td></tr>
+                <tr><td><code>TOP_K</code></td><td>2</td><td>Number of document chunks retrieved</td></tr>
+                <tr><td><code>MIN_SIMILARITY</code></td><td>0.3</td><td>Minimum cosine similarity threshold</td></tr>
+            </table>
+        </div>
+    </section>
+
+</div>
+
+<!-- FOOTER -->
+<div class="footer">
+    Akka RAG POC &mdash; Architecture Documentation &mdash; Built with Akka SDK 3.5.9, Ollama, PostgreSQL + pgvector
+</div>
+
+</body>
+</html>
